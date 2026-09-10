@@ -13,6 +13,8 @@ model User {
   name              String?
   number            String              @unique
   password          String
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
   OnRampTransaction OnRampTransaction[]
   Balance           Balance[]
   sentTransfers     p2pTransfer[]       @relation(name: "FromUserRelation")
@@ -20,13 +22,18 @@ model User {
 }
 
 model p2pTransfer {
-  id         Int          @id @default(autoincrement())
+  id         Int      @id @default(autoincrement())
   amount     Int
   timestamp  DateTime
+  note       String?
   fromUserId Int
-  fromUser   User         @relation(name: "FromUserRelation", fields: [fromUserId], references: [id])
+  fromUser   User     @relation(name: "FromUserRelation", fields: [fromUserId], references: [id])
   toUserId   Int
-  toUser     User         @relation(name: "ToUserRelation", fields: [toUserId], references: [id])
+  toUser     User     @relation(name: "ToUserRelation", fields: [toUserId], references: [id])
+
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([timestamp])
 }
 
 model Merchant {
@@ -45,6 +52,9 @@ model OnRampTransaction {
   startTime DateTime
   userId    Int
   user      User         @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status])
 }
 
 model Balance {
