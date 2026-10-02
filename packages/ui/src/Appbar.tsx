@@ -1,25 +1,35 @@
+"use client";
+
 import { Button } from "./button";
 
 interface AppbarProps {
-    user?: {
-        name?: string | null;
-    },
-    // TODO: can u figure out what the type should be here?
-    onSignin: any,
-    onSignout: any
+  user?: {
+    name?: string | null;
+  };
+  onSignin: () => void;
+  onSignout: () => void;
 }
 
-export const Appbar = ({
-    user,
-    onSignin,
-    onSignout
-}: AppbarProps) => {
-    return <div className="flex justify-between border-b px-4 border-slate-300">
-        <div className="text-lg flex flex-col justify-center">
-            PayTM
+export const Appbar = ({ user, onSignin, onSignout }: AppbarProps) => {
+  return (
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-ink-950 text-white">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+        <a href="/dashboard" className="flex items-center gap-2.5 font-semibold tracking-tight">
+          <span
+            className="grid h-8 w-8 place-items-center rounded-xl bg-brand-500 text-sm font-bold text-ink-950"
+            aria-hidden
+          >
+            ₹
+          </span>
+          PayTM
+        </a>
+        <div className="flex items-center gap-3">
+          {user?.name ? <span className="hidden text-sm text-white/80 sm:inline">{user.name}</span> : null}
+          <Button variant="inverted" onClick={user ? onSignout : onSignin}>
+            {user ? "Log out" : "Log in"}
+          </Button>
         </div>
-        <div className="flex flex-col justify-center pt-2">
-            <Button onClick={user ? onSignout : onSignin}>{user ? "Logout" : "Login"}</Button>
-        </div>
-    </div>
-}
+      </div>
+    </header>
+  );
+};

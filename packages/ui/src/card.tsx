@@ -1,20 +1,23 @@
-import React from "react";
-
 export function Card({
   title,
   children,
+  action,
+  className = "",
 }: {
-  title: string;
+  title?: string;
   children?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
 }): JSX.Element {
   return (
-    <div
-      className="border p-6 bg-white rounded-xl bg-[#ededed]"
-    >
-      <h1 className="text-xl border-b pb-2">
-        {title}
-      </h1>
-      <p>{children}</p>
-    </div>
+    <section className={`rounded-2xl border border-ink-200 bg-white p-5 shadow-card sm:p-6 ${className}`}>
+      {title ? (
+        <header className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-base font-semibold text-ink-950">{title}</h2>
+          {action}
+        </header>
+      ) : null}
+      <div>{children}</div>
+    </section>
   );
 }
