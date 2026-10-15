@@ -1,31 +1,30 @@
 import "./globals.css";
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { DM_Sans } from "next/font/google";
+import { Toaster } from "sonner";
 import { Providers } from "../provider";
-import { AppbarClient } from "../components/AppbarClient";
 
-const inter = Inter({ subsets: ["latin"] });
+const sans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Wallet",
-  description: "Simple wallet app",
+  title: "PayTM",
+  description: "Wallet for adding money, paying people, and tracking every transfer.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}): JSX.Element {
+export default function RootLayout({ children }: { children: React.ReactNode }): JSX.Element {
   return (
-    <html lang="en">
-      <Providers>
-        <body className={inter.className}>
-          <div className="min-w-screen min-h-screen bg-[#ebe6e6]">
-            <AppbarClient />
-            {children}
-          </div>
-        </body>
-      </Providers>
+    <html lang="en" className={sans.variable}>
+      <body className="min-h-screen bg-canvas font-sans text-ink-950 antialiased">
+        <Providers>
+          {children}
+          <Toaster position="top-center" closeButton />
+        </Providers>
+      </body>
     </html>
   );
 }
