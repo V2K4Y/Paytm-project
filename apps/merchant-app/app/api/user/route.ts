@@ -1,16 +1,23 @@
-import { NextResponse } from "next/server"
-import { PrismaClient } from "@repo/db/client";
+import { getServerSession } from "next-auth";
+import { NextResponse } from "next/server";
+import prisma from "@repo/db/client";
+import { authOptions } from "../../../lib/auth";
 
-const client = new PrismaClient();
+export const dynamic = "force-dynamic";
 
 export const GET = async () => {
-    await client.user.create({
-        data: {
-            email: "asd",
-            name: "adsads"
-        }
-    })
-    return NextResponse.json({
-        message: "hi there"
-    })
-}
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.email) {
+    return NextResponse.json({ success: false, message: "You are not logged in" }, { status: 401 });
+  }
+
+  const merchant = await prisma.merchant.findUnique({
+    where: { email: session.user.email },
+    select: { id: true, name: true, email: true, auth_type: true },
+  });
+
+  return NextResponse.json({
+    success: true,
+    data: { merchant },
+  });
+};
