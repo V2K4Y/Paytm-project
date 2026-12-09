@@ -1,22 +1,28 @@
 {
-  "name": "docs",
+  "name": "user-app",
   "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev --port 3001",
+    "predev": "npm run generate --workspace=@repo/db",
     "build": "next build",
+    "prebuild": "npm run generate --workspace=@repo/db",
     "start": "next start",
     "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {
+    "@repo/db": "*",
     "@repo/store": "*",
     "@repo/ui": "*",
+    "@repo/validators": "*",
     "@types/bcrypt": "^5.0.2",
     "bcrypt": "^5.1.1",
     "next": "^14.1.1",
     "next-auth": "^4.24.7",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "sonner": "^1.7.4",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "^14.1.1",

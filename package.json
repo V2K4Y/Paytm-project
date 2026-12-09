@@ -1,16 +1,25 @@
 {
-  "name": "week-18",
+  "name": "paytm",
   "private": true,
   "scripts": {
     "build": "turbo build",
     "dev": "turbo dev",
     "lint": "turbo lint",
-    "format": "prettier --write \"**/*.{ts,tsx,md}\""
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "setup": "node scripts/sync-env.mjs",
+    "db:generate": "dotenv -e .env -- npm run generate --workspace=@repo/db",
+    "db:migrate": "dotenv -e .env -- npm run migrate --workspace=@repo/db",
+    "dev:user": "npm run dev --workspace=user-app",
+    "dev:merchant": "npm run dev --workspace=merchant-app",
+    "dev:webhook": "npm run dev --workspace=bank-webhook",
+    "test:wallet": "dotenv -e .env -- tsx scripts/wallet-invariants.ts"
   },
   "devDependencies": {
     "@repo/eslint-config": "*",
     "@repo/typescript-config": "*",
+    "dotenv-cli": "^7.4.4",
     "prettier": "^3.2.5",
+    "tsx": "^4.19.3",
     "turbo": "latest"
   },
   "engines": {

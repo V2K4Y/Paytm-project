@@ -1,17 +1,22 @@
-import { getServerSession } from "next-auth"
-import { NextResponse } from "next/server";
-import { authOptions } from "../../lib/auth";
+import db from "@repo/db/client";
+import { apiError, apiOk, jsonResult, readJson } from "../../lib/api";
+import { updateProfile } from "../../lib/services/account";
+import { getUser } from "../../lib/session";
 
-export const GET = async () => {
-    const session = await getServerSession(authOptions);
-    if (session.user) {
-        return NextResponse.json({
-            user: session.user
-        })
-    }
-    return NextResponse.json({
-        message: "You are not logged in"
-    }, {
-        status: 403
-    })
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const user = await getUser();
+  if (!user) return apiError("Please sign in again.", 401);
+
+  const profile = await db.user.findUnique({
+    where: { id: Number(user.id) },
+    select: { id: true, name: true, email: true, number: true, createdAt: true },
+  });
+  if (!profile) return apiError("Account not found.", 404);
+  return apiOk(profile);
+}
+
+export async function PATCH(request: Request) {
+  return jsonResult(await updateProfile(await readJson(request)));
 }

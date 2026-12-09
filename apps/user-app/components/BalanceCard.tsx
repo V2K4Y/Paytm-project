@@ -1,33 +1,23 @@
 import { Card } from "@repo/ui/card";
+import { formatINR } from "../app/lib/money";
 
-export const BalanceCard = ({amount, locked}: {
-    amount: number;
-    locked: number;
-}) => {
-    return <Card title={"Balance"}>
-        <div className="flex justify-between border-b border-slate-300 pb-2">
-            <div>
-                Unlocked balance
-            </div>
-            <div>
-                {amount / 100} INR
-            </div>
+export function BalanceCard({ amount, locked }: { amount: number; locked: number }) {
+  return (
+    <Card title="Balance">
+      <dl className="space-y-3 text-sm">
+        <div className="flex items-center justify-between gap-4 border-b border-ink-100 pb-3">
+          <dt className="text-ink-500">Available</dt>
+          <dd className="font-semibold tabular-nums">{formatINR(amount)}</dd>
         </div>
-        <div className="flex justify-between border-b border-slate-300 py-2">
-            <div>
-                Total Locked Balance
-            </div>
-            <div>
-                {locked / 100} INR
-            </div>
+        <div className="flex items-center justify-between gap-4 border-b border-ink-100 pb-3">
+          <dt className="text-ink-500">Locked</dt>
+          <dd className="font-medium tabular-nums">{formatINR(locked)}</dd>
         </div>
-        <div className="flex justify-between border-b border-slate-300 py-2">
-            <div>
-                Total Balance
-            </div>
-            <div>
-                {(locked + amount) / 100} INR
-            </div>
+        <div className="flex items-center justify-between gap-4">
+          <dt className="text-ink-500">Total</dt>
+          <dd className="font-semibold tabular-nums">{formatINR(amount + locked)}</dd>
         </div>
+      </dl>
     </Card>
+  );
 }
