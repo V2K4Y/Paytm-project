@@ -4,4 +4,5 @@ export type ServiceResult<T = undefined> = {
   status?: number;
   data?: T;
   fieldErrors?: Record<string, string>;
+  retryAfter?: number;
 };

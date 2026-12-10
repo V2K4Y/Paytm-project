@@ -1,0 +1,23 @@
+{
+  "name": "worker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npx esbuild ./src/index.ts --bundle --platform=node --outfile=dist/index.js --external:@prisma/client --external:.prisma/client --external:dotenv --external:ioredis",
+    "prebuild": "npm run generate --workspace=@repo/db",
+    "predev": "npm run generate --workspace=@repo/db",
+    "start": "node dist/index.js",
+    "dev": "npm run build && npm run start"
+  },
+  "dependencies": {
+    "@repo/db": "*",
+    "@repo/platform": "*",
+    "dotenv": "^16.4.7",
+    "esbuild": "^0.20.2",
+    "express": "^4.19.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.11.24"
+  }
+}

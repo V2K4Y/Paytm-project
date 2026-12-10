@@ -1,5 +1,7 @@
 import bcrypt from "bcrypt";
 import db from "@repo/db/client";
+import { log } from "@repo/platform/log";
+import { rateLimit } from "@repo/platform/rate-limit";
 import {
   firstFieldMessage,
   passwordChangeSchema,
@@ -7,7 +9,6 @@ import {
   signupSchema,
   zodFieldErrors,
 } from "@repo/validators";
-import { rateLimit } from "../rate-limit";
 import { clientKey } from "../request";
 import type { ServiceResult } from "../result";
 import { getUser } from "../session";
@@ -35,10 +36,15 @@ export async function signup(input: unknown): Promise<ServiceResult<{ phone: str
     };
   }
 
-  const ipLimit = rateLimit(`signup:ip:${clientKey()}`, 10, 15 * 60 * 1000);
-  const phoneLimit = rateLimit(`signup:phone:${parsed.data.phone}`, 5, 15 * 60 * 1000);
+  const ipLimit = await rateLimit(`signup:ip:${clientKey()}`, 10, 15 * 60 * 1000);
+  const phoneLimit = await rateLimit(`signup:phone:${parsed.data.phone}`, 5, 15 * 60 * 1000);
   if (!ipLimit.ok || !phoneLimit.ok) {
-    return { success: false, message: "Too many attempts. Try again in a few minutes.", status: 429 };
+    return {
+      success: false,
+      message: "Too many attempts. Try again in a few minutes.",
+      status: 429,
+      retryAfter: Math.max(ipLimit.retryAfter, phoneLimit.retryAfter),
+    };
   }
 
   const password = await bcrypt.hash(parsed.data.password, 12);
@@ -75,7 +81,7 @@ export async function signup(input: unknown): Promise<ServiceResult<{ phone: str
         status: 409,
       };
     }
-    console.error(error);
+    log("error", "signup failed", { error: error instanceof Error ? error.message : "unknown" });
     return { success: false, message: "Could not create the account.", status: 500 };
   }
 
@@ -88,9 +94,14 @@ export async function updateProfile(
   const user = await getUser();
   if (!user) return { success: false, message: "Please sign in again.", status: 401 };
 
-  const limit = rateLimit(`profile:${user.id}`, 20, 10 * 60 * 1000);
+  const limit = await rateLimit(`profile:${user.id}`, 20, 10 * 60 * 1000);
   if (!limit.ok) {
-    return { success: false, message: "Too many updates. Try again in a few minutes.", status: 429 };
+    return {
+      success: false,
+      message: "Too many updates. Try again in a few minutes.",
+      status: 429,
+      retryAfter: limit.retryAfter,
+    };
   }
 
   const parsed = profileSchema.safeParse(input);
@@ -119,7 +130,7 @@ export async function updateProfile(
         status: 409,
       };
     }
-    console.error(error);
+    log("error", "profile update failed", { error: error instanceof Error ? error.message : "unknown" });
     return { success: false, message: "Could not update your profile.", status: 500 };
   }
 
@@ -134,9 +145,14 @@ export async function changePassword(input: unknown): Promise<ServiceResult> {
   const user = await getUser();
   if (!user) return { success: false, message: "Please sign in again.", status: 401 };
 
-  const limit = rateLimit(`password:${user.id}`, 8, 15 * 60 * 1000);
+  const limit = await rateLimit(`password:${user.id}`, 8, 15 * 60 * 1000);
   if (!limit.ok) {
-    return { success: false, message: "Too many attempts. Try again in a few minutes.", status: 429 };
+    return {
+      success: false,
+      message: "Too many attempts. Try again in a few minutes.",
+      status: 429,
+      retryAfter: limit.retryAfter,
+    };
   }
 
   const parsed = passwordChangeSchema.safeParse(input);

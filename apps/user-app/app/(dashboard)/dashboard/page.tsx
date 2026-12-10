@@ -5,6 +5,7 @@ import db from "@repo/db/client";
 import { ActivityList } from "../../../components/ActivityList";
 import { getActivity } from "../../lib/activity";
 import { authOptions } from "../../lib/auth";
+import { readDisplayBalance } from "../../lib/balance";
 import { formatINR, formatPhone } from "../../lib/money";
 
 export const dynamic = "force-dynamic";
@@ -28,13 +29,13 @@ export default async function DashboardPage() {
   const userId = Number(session.user.id);
 
   const [balance, activity, user] = await Promise.all([
-    db.balance.findUnique({ where: { userId } }),
+    readDisplayBalance(userId),
     getActivity(userId, 6),
     db.user.findUnique({ where: { id: userId }, select: { name: true, number: true } }),
   ]);
 
-  const available = balance?.amount ?? 0;
-  const locked = balance?.locked ?? 0;
+  const available = balance.amount;
+  const locked = balance.locked;
   const name = user?.name?.trim() || "there";
 
   return (

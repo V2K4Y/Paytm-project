@@ -16,7 +16,11 @@ New accounts start at ₹0. Bank checkout in this project is simulated: you conf
 - Add money through a simulated bank checkout. The bank webhook checks a shared secret, validates the payload, and credits the wallet once.
 - History of money sent, received, and added, with filters.
 - Validation with Zod on the forms, the API, and the webhook. Loading, empty, and error states, plus toasts for success and failure.
-- Basic abuse limits on sign-in, sign-up, search, transfers, deposits, and the webhook.
+- Basic abuse limits on sign-in, sign-up, search, transfers, deposits, and the webhook. With Redis those limits are shared by every app instance. Without Redis each process keeps its own.
+- Idempotency keys on peer transfers, so a retry does not send the money twice.
+- Short-lived caching of the balance you see on screen. The debit itself always reads Postgres under a row lock.
+
+How the pieces scale, and why, is written up in [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 
 ## Apps
 
@@ -129,9 +133,12 @@ Merchant Google sign-in stays off until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SE
 | `npm run lint` | ESLint |
 | `npm run db:migrate` | Apply Prisma migrations |
 | `npm run db:generate` | Generate the Prisma client |
-| `npm run test:wallet` | Checks transfers, overdrafts, and deposit capture against the database |
+| `npm run dev:worker` | Outbox worker |
+| `npm run test` | Platform checks, then wallet checks |
+| `npm run test:platform` | Rate limit, cache, metrics, and history ordering |
+| `npm run test:wallet` | Transfers, overdrafts, idempotency, concurrency, and deposit capture |
 
-`npm run test:wallet` needs `DATABASE_URL` and a migrated database. It creates temporary users and deletes them.
+`npm run test:wallet` needs `DATABASE_URL` and a migrated database. It creates temporary users and deletes them. `npm run test:platform` uses Redis when it is already running on `127.0.0.1:6379`, and still passes the in-memory checks when it is not.
 
 ## Environment
 
@@ -146,12 +153,22 @@ See `.env.example`.
 | `WEBHOOK_SECRET` | `x-webhook-secret` header on the bank webhook |
 | `WEBHOOK_PORT` | Webhook listen port, default 3003 |
 | `WEBHOOK_ALLOWED_ORIGINS` | Browser origins allowed to call the webhook |
+| `DIRECT_DATABASE_URL` | Postgres URL for migrations. Same as `DATABASE_URL` when you are not using a pooler |
+| `DATABASE_REPLICA_URL` | Optional read replica. User search uses it. Empty means search uses the primary |
+| `REDIS_URL` | Optional Redis for shared rate limits and the balance cache |
+| `PRISMA_CONNECTION_LIMIT` | Database connections per process. Default 10 |
+| `METRICS_TOKEN` | If set, `/metrics` requires `Authorization: Bearer <token>` |
+| `ONRAMP_EXPIRE_MINUTES` | Worker marks abandoned bank checkouts as failed after this many minutes |
+| `IDEMPOTENCY_TTL_HOURS` | How long a transfer idempotency key is remembered. Default 24 |
+| `WORKER_PORT` | Worker listen port, default 3004 |
+
+`npm run dev` does not start the worker. Run `npm run dev:worker` in another terminal when you want outbox processing. The wallet still works without it: the balance cache expires in a few seconds, and abandoned checkouts simply stay in Processing until the worker runs.
 
 ## HTTP API
 
 Responses look like `{ "success": true, "message": "...", "data": {} }` or `{ "success": false, "message": "..." }`.
 
-Wallet routes below need the NextAuth session cookie, except sign-up.
+Wallet routes below need the NextAuth session cookie, except sign-up, health, and metrics.
 
 | Method | Path | Body |
 | --- | --- | --- |
@@ -159,9 +176,12 @@ Wallet routes below need the NextAuth session cookie, except sign-up.
 | `GET` | `/api/user` | Current profile |
 | `PATCH` | `/api/user` | `name`, `email` |
 | `POST` | `/api/user/password` | `currentPassword`, `newPassword`, `confirmPassword` |
-| `GET` | `/api/balance` | Available, locked, and total paise |
 | `GET` | `/api/users/search?q=` | People matching a name or number, excluding you |
-| `POST` | `/api/transfer` | `to` (mobile), `amount` (rupees, up to 2 decimals), `note` |
+| `POST` | `/api/transfer` | `to` (mobile), `amount` (rupees, up to 2 decimals), `note`. Optional `Idempotency-Key` header (8–80 letters, numbers, `_`, `-`) |
+| `GET` | `/api/activity?kind=&cursor=&limit=` | History page. `kind` is `all`, `sent`, `received`, or `deposit` |
+| `GET` | `/api/balance` | Available, locked, and total paise. May be served from a few-second cache |
+| `GET` | `/api/health` | Database up or down. Redis is reported and is not required for a 200 |
+| `GET` | `/api/metrics` | Prometheus text. Open unless `METRICS_TOKEN` is set |
 | `POST` | `/api/onramp` | `amount` (rupees), `provider` |
 | `POST` | `/api/onramp/capture` | `token` from create |
 | `POST` | `/api/onramp/cancel` | `token` |
@@ -179,7 +199,9 @@ curl -X POST http://localhost:3003/hdfcWebhook \
   -d '{"token":"<onramp token>","user_identifier":"<user id>","amount":"<paise>"}'
 ```
 
-`amount` is paise and must match the original deposit. `user_identifier` must be that user's id. A repeated call for a captured token does not credit the wallet again. `GET /health` returns ok.
+`amount` is paise and must match the original deposit. `user_identifier` must be that user's id. A repeated call for a captured token does not credit the wallet again. `GET /health` checks the database. `GET /metrics` is the webhook's own counters.
+
+The send-money screen mints an idempotency key when you confirm. If the response is lost and you submit the same payment again, the second call returns the original transfer and does not move money a second time. A key reused with a different amount is rejected.
 
 ## Project layout
 
@@ -187,11 +209,22 @@ curl -X POST http://localhost:3003/hdfcWebhook \
 apps/user-app        Next.js wallet
 apps/merchant-app    Next.js merchant sign-in
 apps/bank_webhook    Express webhook
+apps/worker          Outbox worker
 packages/db          Prisma schema, migrations, transfer and settlement helpers
+packages/platform    Redis cache, shared rate limit, logs, metrics
 packages/validators  Zod schemas shared by the apps
 packages/ui          Shared form and card components
+deploy/              Dockerfile, Compose file, and nginx config for more than one instance
 ```
 
 ## Production notes
 
-Set a long random `NEXTAUTH_SECRET` and `WEBHOOK_SECRET`. Do not ship the example secrets. The rate limits live in each process's memory, so they reset on restart and are not shared across instances. Point `DATABASE_URL` at your Postgres server and run `npm run db:migrate` before starting the apps.
+Set a long random `NEXTAUTH_SECRET`, `WEBHOOK_SECRET`, and `METRICS_TOKEN`. Do not ship the example secrets. Point `DATABASE_URL` at your Postgres server and run `npm run db:migrate` before starting the apps. Set `REDIS_URL` when you run more than one instance. Sessions are JWTs, so any instance can serve any user.
+
+To run Postgres, Redis, nginx, two app roles, and the worker together:
+
+```bash
+docker compose -f deploy/docker-compose.yml up --build --scale user-app=2 --scale bank-webhook=2
+```
+
+The wallet is then at [http://localhost](http://localhost). See [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) for the traffic target, the latency budget, and what this layout does not try to do.

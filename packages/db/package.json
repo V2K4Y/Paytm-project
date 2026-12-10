@@ -2,18 +2,20 @@
     "name": "@repo/db",
     "version": "0.0.0",
     "scripts": {
-        "build": "sh -c 'DATABASE_URL=${DATABASE_URL:-postgresql://paytm:paytm@localhost:5432/paytm?schema=public} prisma generate'",
-        "generate": "sh -c 'DATABASE_URL=${DATABASE_URL:-postgresql://paytm:paytm@localhost:5432/paytm?schema=public} prisma generate'",
-        "migrate": "prisma migrate deploy"
+        "build": "sh -c 'export DATABASE_URL=${DATABASE_URL:-postgresql://paytm:paytm@localhost:5432/paytm?schema=public}; export DIRECT_DATABASE_URL=${DIRECT_DATABASE_URL:-$DATABASE_URL}; prisma generate'",
+        "generate": "sh -c 'export DATABASE_URL=${DATABASE_URL:-postgresql://paytm:paytm@localhost:5432/paytm?schema=public}; export DIRECT_DATABASE_URL=${DIRECT_DATABASE_URL:-$DATABASE_URL}; prisma generate'",
+        "migrate": "sh -c 'export DIRECT_DATABASE_URL=${DIRECT_DATABASE_URL:-$DATABASE_URL}; prisma migrate deploy && prisma db execute --file prisma/sql/scale-extras.sql --url \"$DIRECT_DATABASE_URL\"'"
     },
     "dependencies": {
-        "@prisma/client": "^5.11.0"
+        "@prisma/client": "^5.11.0",
+        "@repo/platform": "*"
     },
     "devDependencies": {
         "prisma": "5.11.0"
     },
     "exports": {
         "./client": "./index.ts",
+        "./outbox": "./outbox.ts",
         "./settle": "./settle.ts",
         "./transfer": "./transfer.ts"
     }

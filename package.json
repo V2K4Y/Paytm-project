@@ -12,7 +12,10 @@
     "dev:user": "npm run dev --workspace=user-app",
     "dev:merchant": "npm run dev --workspace=merchant-app",
     "dev:webhook": "npm run dev --workspace=bank-webhook",
-    "test:wallet": "dotenv -e .env -- tsx scripts/wallet-invariants.ts"
+    "dev:worker": "npm run dev --workspace=worker",
+    "test:platform": "tsx scripts/platform-invariants.ts",
+    "test:wallet": "dotenv -e .env -- tsx scripts/wallet-invariants.ts",
+    "test": "npm run test:platform && npm run test:wallet"
   },
   "devDependencies": {
     "@repo/eslint-config": "*",

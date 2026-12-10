@@ -3,7 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcrypt";
 import db from "@repo/db/client";
 import { signinSchema } from "@repo/validators";
-import { rateLimit } from "./rate-limit";
+import { rateLimit } from "@repo/platform/rate-limit";
 import { clientKey } from "./request";
 
 const DUMMY_HASH = "$2b$12$H9kPNdvbpWlCfeH0mYd1p.3aCluUtRQ4zG1vAZBhkCNAlN4oSghMy";
@@ -25,8 +25,8 @@ export const authOptions: NextAuthOptions = {
         });
         if (!parsed.success) return null;
 
-        const ipLimit = rateLimit(`signin:ip:${clientKey()}`, 20, 10 * 60 * 1000);
-        const phoneLimit = rateLimit(`signin:phone:${parsed.data.phone}`, 8, 10 * 60 * 1000);
+        const ipLimit = await rateLimit(`signin:ip:${clientKey()}`, 20, 10 * 60 * 1000);
+        const phoneLimit = await rateLimit(`signin:phone:${parsed.data.phone}`, 8, 10 * 60 * 1000);
         if (!ipLimit.ok || !phoneLimit.ok) return null;
 
         const existingUser = await db.user.findUnique({ where: { number: parsed.data.phone } });

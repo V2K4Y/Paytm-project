@@ -66,6 +66,11 @@ export const transferSchema = z
     to: phoneSchema,
     amount: amountField,
     note: z.string().trim().max(80, "Note must be 80 characters or fewer").optional().or(z.literal("")),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{8,80}$/, "Invalid idempotency key")
+      .optional(),
   })
   .superRefine((value, ctx) => {
     checkAmount(value.amount, ctx);

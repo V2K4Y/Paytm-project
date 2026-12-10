@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@repo/db": "*",
+    "@repo/platform": "*",
     "@repo/store": "*",
     "@repo/ui": "*",
     "@repo/validators": "*",

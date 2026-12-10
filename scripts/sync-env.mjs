@@ -25,6 +25,7 @@ const targets = [
   ["apps/user-app/.env", base],
   ["apps/merchant-app/.env", merchant],
   ["apps/bank_webhook/.env", base],
+  ["apps/worker/.env", base],
   ["packages/db/.env", base],
 ];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -33,6 +33,7 @@ export function SendMoneyCard({ balance }: { balance: number }) {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [available, setAvailable] = useState(balance);
+  const attempt = useRef<{ key: string; to: string; amount: string; note: string } | null>(null);
 
   useEffect(() => {
     setAvailable(balance);
@@ -106,22 +107,40 @@ export function SendMoneyCard({ balance }: { balance: number }) {
     setReview(true);
   }
 
+  function idempotencyKeyFor(to: string, amountValue: string, noteValue: string) {
+    const trimmed = noteValue.trim();
+    const current = attempt.current;
+    if (current && current.to === to && current.amount === amountValue && current.note === trimmed) return current.key;
+    const key = crypto.randomUUID();
+    attempt.current = { key, to, amount: amountValue, note: trimmed };
+    return key;
+  }
+
   async function confirm() {
     if (!selected) return;
+    const idempotencyKey = idempotencyKeyFor(selected.number, amount, note);
     setSubmitting(true);
-    const result = await sendMoney({ to: selected.number, amount, note });
-    setSubmitting(false);
-    if (!result.success || !result.data) {
-      setError(result.message);
+    try {
+      const result = await sendMoney({ to: selected.number, amount, note, idempotencyKey });
+      if (!result.success || !result.data) {
+        setError(result.message);
+        setReview(false);
+        toast.error(result.message);
+        return;
+      }
+      attempt.current = null;
+      setReceipt(result.data);
+      setAvailable(result.data.balance);
       setReview(false);
-      toast.error(result.message);
-      return;
+      toast.success("Money sent");
+      router.refresh();
+    } catch {
+      setError("Could not confirm the transfer. Try again. Repeating it will not send the money twice.");
+      setReview(false);
+      toast.error("Could not confirm the transfer. Try again.");
+    } finally {
+      setSubmitting(false);
     }
-    setReceipt(result.data);
-    setAvailable(result.data.balance);
-    setReview(false);
-    toast.success("Money sent");
-    router.refresh();
   }
 
   if (receipt) {
