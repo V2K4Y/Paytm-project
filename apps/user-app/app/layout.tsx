@@ -22,7 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }):
       <body className="min-h-screen bg-canvas font-sans text-ink-950 antialiased">
         <Providers>
           {children}
-          <Toaster position="top-center" closeButton />
+          <Toaster position="bottom-center" offset={96} closeButton />
         </Providers>
       </body>
     </html>

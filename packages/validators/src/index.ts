@@ -76,6 +76,20 @@ export const transferSchema = z
     checkAmount(value.amount, ctx);
   });
 
+export const holdSchema = z
+  .object({
+    amount: amountField,
+    reason: z.string().trim().min(2, "Add a short reason").max(80, "Reason is too long"),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{8,80}$/, "Invalid idempotency key")
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    checkAmount(value.amount, ctx);
+  });
+
 export const onRampSchema = z
   .object({
     amount: amountField,

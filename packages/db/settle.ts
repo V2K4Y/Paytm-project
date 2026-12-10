@@ -1,3 +1,4 @@
+import { formatPaise } from "./money";
 import prisma from "./index";
 
 export class SettlementError extends Error {
@@ -29,6 +30,15 @@ export async function settleOnRamp(input: { token: string; userId: number; amoun
       where: { userId: txn.userId },
       create: { userId: txn.userId, amount: txn.amount, locked: 0 },
       update: { amount: { increment: txn.amount } },
+    });
+
+    await tx.notification.create({
+      data: {
+        userId: txn.userId,
+        title: "Money added",
+        body: `${formatPaise(txn.amount)} was added from ${txn.provider}.`,
+        href: `/transactions/onramp/${txn.id}`,
+      },
     });
 
     await tx.outboxEvent.create({

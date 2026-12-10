@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { formatPaise } from "./money";
 import prisma from "./index";
 
 export class TransferError extends Error {
@@ -125,6 +126,20 @@ export async function transferFunds(input: {
           WHERE "userId" = ${input.fromUserId} AND "key" = ${key}
         `;
       }
+
+      const sender = await tx.user.findUnique({
+        where: { id: input.fromUserId },
+        select: { name: true, number: true },
+      });
+      const senderLabel = sender?.name?.trim() || sender?.number || "Someone";
+      await tx.notification.create({
+        data: {
+          userId: input.toUserId,
+          title: "Money received",
+          body: `${senderLabel} sent you ${formatPaise(input.amount)}.`,
+          href: `/transactions/p2p/${created.id}`,
+        },
+      });
 
       await tx.outboxEvent.create({
         data: {

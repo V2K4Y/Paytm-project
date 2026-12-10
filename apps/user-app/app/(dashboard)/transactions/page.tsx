@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { TransactionBrowser } from "../../../components/TransactionBrowser";
@@ -16,7 +17,12 @@ export default async function TransactionsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">History</h1>
-        <p className="mt-1 text-sm text-ink-500">Sent, received, and bank transfers on this wallet.</p>
+        <p className="mt-1 text-sm text-ink-500">
+          Sent, received, bank transfers, and locked amounts.{" "}
+          <Link href="/statements" className="font-semibold text-brand-700">
+            Monthly statement
+          </Link>
+        </p>
       </div>
       <TransactionBrowser initialItems={page.items} initialCursor={page.nextCursor} />
     </div>

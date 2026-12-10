@@ -34,6 +34,14 @@ async function applyEvent(row: { id: number; type: string; payload: unknown }) {
     log("info", "transfer side effects applied", { transferId: payload.transferId, fromUserId, toUserId });
     return;
   }
+  if (row.type === "hold.updated" && payload) {
+    const userId = integer(payload.userId);
+    if (userId == null) throw new Error("bad hold payload");
+    await cacheDel([balanceCacheKey(userId)]);
+    inc("outbox_events", { type: "hold.updated", result: "ok" });
+    log("info", "hold side effects applied", { userId, holdId: payload.holdId });
+    return;
+  }
   if (row.type === "onramp.settled" && payload) {
     const userId = integer(payload.userId);
     if (userId == null) throw new Error("bad deposit payload");

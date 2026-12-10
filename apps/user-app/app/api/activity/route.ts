@@ -5,7 +5,7 @@ import { getUser } from "../../lib/session";
 
 export const dynamic = "force-dynamic";
 
-const kinds = new Set<ActivityKind>(["all", "sent", "received", "deposit"]);
+const kinds = new Set<ActivityKind>(["all", "sent", "received", "deposit", "hold"]);
 
 export async function GET(request: Request) {
   const user = await getUser();

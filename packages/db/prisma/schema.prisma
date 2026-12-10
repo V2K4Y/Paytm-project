@@ -21,6 +21,8 @@ model User {
   sentTransfers     p2pTransfer[]       @relation(name: "FromUserRelation")
   receivedTransfers p2pTransfer[]       @relation(name: "ToUserRelation")
   idempotencyKeys   IdempotencyKey[]
+  holds             BalanceHold[]
+  notifications     Notification[]
 }
 
 model p2pTransfer {
@@ -64,6 +66,42 @@ model Balance {
   amount Int
   locked Int
   user   User @relation(fields: [userId], references: [id])
+}
+
+// Money set aside from the available balance. It still belongs to the user,
+// and it cannot be sent until the hold is released.
+model BalanceHold {
+  id             Int        @id @default(autoincrement())
+  userId         Int
+  user           User       @relation(fields: [userId], references: [id])
+  amount         Int
+  reason         String
+  status         HoldStatus @default(Active)
+  idempotencyKey String?
+  createdAt      DateTime   @default(now())
+  releasedAt     DateTime?
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id])
+  title     String
+  body      String
+  href      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+}
+
+enum HoldStatus {
+  Active
+  Released
 }
 
 // One row per sender + client key. The transfer transaction inserts this row
