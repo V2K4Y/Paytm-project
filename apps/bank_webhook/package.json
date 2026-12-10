@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "npx esbuild ./src/index.ts --bundle --platform=node --outfile=dist/index.js --external:@prisma/client --external:.prisma/client --external:dotenv",
+    "build": "npx esbuild ./src/index.ts --bundle --platform=node --outfile=dist/index.js --external:@prisma/client --external:.prisma/client --external:dotenv --external:ioredis",
     "prebuild": "npm run generate --workspace=@repo/db",
     "predev": "npm run generate --workspace=@repo/db",
     "start": "node dist/index.js",
@@ -15,6 +15,7 @@
   "license": "ISC",
   "dependencies": {
     "@repo/db": "*",
+    "@repo/platform": "*",
     "@repo/validators": "*",
     "@types/express": "^4.17.21",
     "dotenv": "^16.4.7",

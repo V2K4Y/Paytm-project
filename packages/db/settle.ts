@@ -31,6 +31,13 @@ export async function settleOnRamp(input: { token: string; userId: number; amoun
       update: { amount: { increment: txn.amount } },
     });
 
+    await tx.outboxEvent.create({
+      data: {
+        type: "onramp.settled",
+        payload: { token: txn.token, userId: txn.userId, amount: txn.amount },
+      },
+    });
+
     return { status: "settled" as const, amount: txn.amount, userId: txn.userId };
   });
 }

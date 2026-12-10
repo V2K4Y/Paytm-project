@@ -1,0 +1,21 @@
+{
+  "name": "@repo/platform",
+  "version": "0.0.0",
+  "private": true,
+  "exports": {
+    "./cache": "./src/cache.ts",
+    "./log": "./src/log.ts",
+    "./metrics": "./src/metrics.ts",
+    "./rate-limit": "./src/rate-limit.ts",
+    "./redis": "./src/redis.ts",
+    "./shutdown": "./src/shutdown.ts"
+  },
+  "dependencies": {
+    "ioredis": "^5.6.1"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "*",
+    "@types/node": "^20.11.24",
+    "typescript": "^5.3.3"
+  }
+}

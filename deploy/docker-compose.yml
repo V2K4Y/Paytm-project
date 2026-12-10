@@ -1,0 +1,190 @@
+# Local stand-in for a small production layout:
+#   edge (nginx) -> many stateless app processes -> Postgres + Redis
+#   a separate worker drains the outbox
+#
+# From the repo root:
+#   docker compose -f deploy/docker-compose.yml up --build
+#   docker compose -f deploy/docker-compose.yml up --build --scale user-app=2 --scale bank-webhook=2
+#
+# Wallet:  http://localhost
+# Webhook: http://localhost:3003/hdfcWebhook
+# Merchant: http://localhost:3000
+# Worker health: http://localhost:3004/health
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://paytm:paytm@postgres:5432/paytm?schema=public
+  DIRECT_DATABASE_URL: postgresql://paytm:paytm@postgres:5432/paytm?schema=public
+  DATABASE_REPLICA_URL: ""
+  REDIS_URL: redis://redis:6379
+  NEXTAUTH_SECRET: dev-only-change-me
+  NEXTAUTH_URL: http://localhost
+  GOOGLE_CLIENT_ID: ""
+  GOOGLE_CLIENT_SECRET: ""
+  WEBHOOK_SECRET: dev-webhook-secret
+  WEBHOOK_PORT: "3003"
+  WEBHOOK_ALLOWED_ORIGINS: http://localhost
+  PRISMA_CONNECTION_LIMIT: "5"
+  PRISMA_POOL_TIMEOUT: "10"
+  METRICS_TOKEN: dev-metrics-token
+  ONRAMP_EXPIRE_MINUTES: "60"
+  IDEMPOTENCY_TTL_HOURS: "24"
+  WORKER_POLL_MS: "500"
+  TRUST_PROXY: "1"
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: paytm
+      POSTGRES_PASSWORD: paytm
+      POSTGRES_DB: paytm
+    command: ["postgres", "-c", "max_connections=200"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paytm -d paytm"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      <<: *app-env
+      SERVICE_NAME: migrate
+    command: ["npm", "run", "migrate", "--workspace=@repo/db"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  user-app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      <<: *app-env
+      SERVICE_NAME: user-app
+      PORT: "3001"
+      HOSTNAME: 0.0.0.0
+    command: ["npm", "run", "start", "--workspace=user-app", "--", "-H", "0.0.0.0", "-p", "3001"]
+    expose:
+      - "3001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+
+  bank-webhook:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      <<: *app-env
+      SERVICE_NAME: bank-webhook
+    command: ["npm", "run", "start", "--workspace=bank-webhook"]
+    expose:
+      - "3003"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3003/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      <<: *app-env
+      SERVICE_NAME: worker
+      WORKER_PORT: "3004"
+    command: ["npm", "run", "start", "--workspace=worker"]
+    ports:
+      - "3004:3004"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3004/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  merchant-app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      <<: *app-env
+      SERVICE_NAME: merchant-app
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NEXTAUTH_URL: http://localhost:3000
+    command: ["npm", "run", "start", "--workspace=merchant-app", "--", "-H", "0.0.0.0", "-p", "3000"]
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  edge:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "80:80"
+      - "3003:3003"
+    depends_on:
+      user-app:
+        condition: service_healthy
+      bank-webhook:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
 }
 
 model User {
@@ -19,6 +20,7 @@ model User {
   Balance           Balance[]
   sentTransfers     p2pTransfer[]       @relation(name: "FromUserRelation")
   receivedTransfers p2pTransfer[]       @relation(name: "ToUserRelation")
+  idempotencyKeys   IdempotencyKey[]
 }
 
 model p2pTransfer {
@@ -31,9 +33,8 @@ model p2pTransfer {
   toUserId   Int
   toUser     User     @relation(name: "ToUserRelation", fields: [toUserId], references: [id])
 
-  @@index([fromUserId])
-  @@index([toUserId])
-  @@index([timestamp])
+  @@index([fromUserId, timestamp(sort: Desc), id(sort: Desc)])
+  @@index([toUserId, timestamp(sort: Desc), id(sort: Desc)])
 }
 
 model Merchant {
@@ -53,8 +54,8 @@ model OnRampTransaction {
   userId    Int
   user      User         @relation(fields: [userId], references: [id])
 
-  @@index([userId])
-  @@index([status])
+  @@index([userId, startTime(sort: Desc), id(sort: Desc)])
+  @@index([status, startTime])
 }
 
 model Balance {
@@ -63,6 +64,35 @@ model Balance {
   amount Int
   locked Int
   user   User @relation(fields: [userId], references: [id])
+}
+
+// One row per sender + client key. The transfer transaction inserts this row
+// before moving money, so a retry of the same request cannot debit twice.
+model IdempotencyKey {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id])
+  key         String
+  requestHash String
+  transferId  Int?
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([createdAt])
+}
+
+// Written in the same transaction as a transfer or a deposit. A worker applies
+// side effects (cache invalidation) later. The money move does not wait on them.
+model OutboxEvent {
+  id          Int       @id @default(autoincrement())
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  availableAt DateTime  @default(now())
+  processedAt DateTime?
+  attempts    Int       @default(0)
+
+  @@index([availableAt, id])
 }
 
 enum AuthType {
