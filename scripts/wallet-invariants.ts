@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { getActivityPage } from "../apps/user-app/app/lib/activity";
+import { getStatement } from "../apps/user-app/app/lib/statement";
+import { HoldError, lockFunds, releaseHold } from "../packages/db/holds";
 import { expireStaleOnRamps, processOutboxBatch } from "../packages/db/outbox";
 import { SettlementError, settleOnRamp } from "../packages/db/settle";
 import { TransferError, transferFunds } from "../packages/db/transfer";
@@ -47,6 +49,8 @@ function userPayloadFilter() {
 async function cleanup() {
   if (created.length === 0) return;
   await prisma.outboxEvent.deleteMany({ where: userPayloadFilter() });
+  await prisma.notification.deleteMany({ where: { userId: { in: created } } });
+  await prisma.balanceHold.deleteMany({ where: { userId: { in: created } } });
   await prisma.idempotencyKey.deleteMany({ where: { userId: { in: created } } });
   await prisma.p2pTransfer.deleteMany({
     where: { OR: [{ fromUserId: { in: created } }, { toUserId: { in: created } }] },
@@ -140,10 +144,14 @@ async function main() {
   const row = await prisma.onRampTransaction.findUniqueOrThrow({ where: { token } });
   assert(row.status === "Success", "deposit status was not updated");
 
+  const receivedNotes = await prisma.notification.count({ where: { userId: recipient.id, title: "Money received" } });
+  assert(receivedNotes >= 1, "recipient was not notified");
+
   await testIdempotency();
   await testConcurrentSpend();
   await testStaleDepositExpiry();
   await testHistoryPages();
+  await testHolds();
 
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const handled = await processOutboxBatch(50);
@@ -157,6 +165,55 @@ async function main() {
   assert(pending === 0, `outbox still has ${pending} events for the test users`);
 
   console.log("wallet invariants passed");
+}
+
+async function testHolds() {
+  const sender = await makeUser(10_000);
+  const recipient = await makeUser(0);
+  const key = `hold${Date.now()}${Math.floor(Math.random() * 1_000_000)}`;
+
+  let overdraft = false;
+  try {
+    await lockFunds({ userId: sender.id, amount: 50_000, reason: "too much", idempotencyKey: key });
+  } catch (error) {
+    overdraft = error instanceof HoldError && error.code === "INSUFFICIENT_FUNDS";
+  }
+  assert(overdraft, "locking more than the available balance should fail");
+  assert((await prisma.balanceHold.count({ where: { userId: sender.id } })) === 0, "failed lock wrote a hold");
+
+  const first = await lockFunds({ userId: sender.id, amount: 1_000, reason: "Rent", idempotencyKey: key });
+  const second = await lockFunds({ userId: sender.id, amount: 1_000, reason: "Rent", idempotencyKey: key });
+  assert(first.replayed === false && second.replayed === true && first.id === second.id, "lock retry was not idempotent");
+  assert((await balanceOf(sender.id)) === 9_000, "lock did not reduce available balance");
+  const locked = await prisma.balance.findUniqueOrThrow({ where: { userId: sender.id } });
+  assert(locked.locked === 1_000, "lock did not increase locked balance");
+
+  let blocked = false;
+  try {
+    await transferFunds({ fromUserId: sender.id, toUserId: recipient.id, amount: 9_500 });
+  } catch (error) {
+    blocked = error instanceof TransferError && error.code === "INSUFFICIENT_FUNDS";
+  }
+  assert(blocked, "a transfer should not spend locked money");
+  assert((await balanceOf(sender.id)) === 9_000, "rejected transfer changed available balance");
+
+  await transferFunds({ fromUserId: sender.id, toUserId: recipient.id, amount: 9_000 });
+  assert((await balanceOf(sender.id)) === 0, "available balance should be spendable down to zero");
+  assert((await prisma.balance.findUniqueOrThrow({ where: { userId: sender.id } })).locked === 1_000, "spend changed the lock");
+
+  const released = await releaseHold({ userId: sender.id, holdId: first.id });
+  assert(released.status === "released", "release did not unlock the money");
+  assert((await balanceOf(sender.id)) === 1_000, "release did not restore available balance");
+  assert((await prisma.balance.findUniqueOrThrow({ where: { userId: sender.id } })).locked === 0, "release left money locked");
+  const again = await releaseHold({ userId: sender.id, holdId: first.id });
+  assert(again.status === "already", "a second release should be a no-op");
+  assert((await balanceOf(sender.id)) === 1_000, "a second release credited the wallet again");
+
+  const statement = await getStatement(sender.id, "2026-12");
+  assert(statement.debits === 9_000, `statement debits were ${statement.debits}`);
+  assert(statement.credits === 0, "statement counted a credit that did not happen");
+  assert(statement.closing === 1_000, `statement closing was ${statement.closing}`);
+  assert(statement.opening === 10_000, `statement opening was ${statement.opening}`);
 }
 
 async function testIdempotency() {

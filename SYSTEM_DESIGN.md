@@ -64,6 +64,8 @@ The isolation level is the Postgres default, Read Committed, plus those row lock
 
 The debit **never** reads Redis. The cache is only for the number on the screen. A stale screen can show ₹1,000 for a few seconds after you spent it. The next payment still fails closed in Postgres. That is the tradeoff: a slightly stale label, a correct ledger.
 
+Locked money is a separate column on the same balance row. Locking moves paise from `amount` to `locked` in one transaction, and only `amount` can be sent. Each lock is a `BalanceHold` row with a reason, so the person can release that hold later. Releasing moves the paise back. The total does not change, which is why a monthly statement ignores holds when it adds up money in and money out. A retried lock uses the same idempotency pattern as a transfer. The cache for that user is deleted after the commit, and the outbox event `hold.updated` deletes it again if the process died in between.
+
 ## Stateless app servers
 
 Sign-in stores the session in a **JWT cookie** (`session.strategy: "jwt"` in the user app). Any instance can verify it. There is no session table and no sticky sessions.

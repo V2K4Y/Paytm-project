@@ -10,11 +10,12 @@ New accounts start at ₹0. Bank checkout in this project is simulated: you conf
 
 - Sign up and sign in with a mobile number. Passwords are hashed with bcrypt. Sessions are JWTs from NextAuth, and wallet pages are protected.
 - Log out, and update your name, email, and password.
-- See available, locked, and total balance.
+- See available, locked, and total balance. Lock an amount with a reason so it cannot be sent, and release it when you want it back.
+- Open any payment, deposit, or lock for a receipt. Alerts show money you received and money added from a bank. A monthly statement shows opening balance, money in, money out, and closing balance.
 - Search people by name or mobile number, with a short debounce, then send money.
 - Peer transfers run in one database transaction. Both balances change together, or neither does. You confirm the recipient and amount before anything moves.
 - Add money through a simulated bank checkout. The bank webhook checks a shared secret, validates the payload, and credits the wallet once.
-- History of money sent, received, and added, with filters.
+- History of money sent, received, added, and locked, with filters. Each row opens a receipt.
 - Validation with Zod on the forms, the API, and the webhook. Loading, empty, and error states, plus toasts for success and failure.
 - Basic abuse limits on sign-in, sign-up, search, transfers, deposits, and the webhook. With Redis those limits are shared by every app instance. Without Redis each process keeps its own.
 - Idempotency keys on peer transfers, so a retry does not send the money twice.
@@ -178,8 +179,14 @@ Wallet routes below need the NextAuth session cookie, except sign-up, health, an
 | `POST` | `/api/user/password` | `currentPassword`, `newPassword`, `confirmPassword` |
 | `GET` | `/api/users/search?q=` | People matching a name or number, excluding you |
 | `POST` | `/api/transfer` | `to` (mobile), `amount` (rupees, up to 2 decimals), `note`. Optional `Idempotency-Key` header (8–80 letters, numbers, `_`, `-`) |
-| `GET` | `/api/activity?kind=&cursor=&limit=` | History page. `kind` is `all`, `sent`, `received`, or `deposit` |
+| `GET` | `/api/activity?kind=&cursor=&limit=` | History page. `kind` is `all`, `sent`, `received`, `deposit`, or `hold` |
 | `GET` | `/api/balance` | Available, locked, and total paise. May be served from a few-second cache |
+| `GET` | `/holds` | Lock available money, or release an active lock |
+| `GET` | `/statements?month=` | Monthly statement. `month` is `YYYY-MM` |
+| `GET` | `/notifications` | Alerts for money received and money added |
+| `GET` | `/transactions/p2p/:id` | Receipt for a peer transfer you sent or received |
+| `GET` | `/transactions/onramp/:id` | Receipt for a bank transfer |
+| `GET` | `/transactions/hold/:id` | Receipt for a lock, with release when it is still active |
 | `GET` | `/api/health` | Database up or down. Redis is reported and is not required for a 200 |
 | `GET` | `/api/metrics` | Prometheus text. Open unless `METRICS_TOKEN` is set |
 | `POST` | `/api/onramp` | `amount` (rupees), `provider` |

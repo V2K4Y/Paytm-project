@@ -53,7 +53,12 @@ export default async function DashboardPage() {
           <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
             <div>
               <dt className="text-white/60">Locked</dt>
-              <dd className="mt-1 font-medium tabular-nums">{formatINR(locked)}</dd>
+              <dd className="mt-1 font-medium tabular-nums">
+                <Link href="/holds" className="underline-offset-2 hover:underline">
+                  {formatINR(locked)}
+                  <span className="ml-2 text-xs font-semibold text-white/70">Manage</span>
+                </Link>
+              </dd>
             </div>
             <div>
               <dt className="text-white/60">Total</dt>

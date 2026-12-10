@@ -13,5 +13,8 @@ export const config = {
     "/transactions/:path*",
     "/p2ptransfer/:path*",
     "/profile/:path*",
+    "/holds/:path*",
+    "/notifications/:path*",
+    "/statements/:path*",
   ],
 };

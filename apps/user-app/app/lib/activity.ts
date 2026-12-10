@@ -13,7 +13,7 @@ export class ActivityQueryError extends Error {
   code = "BAD_CURSOR" as const;
 }
 
-export type ActivityKind = "all" | "sent" | "received" | "deposit";
+export type ActivityKind = "all" | "sent" | "received" | "deposit" | "hold";
 
 export type ActivityPage = {
   items: ActivityItem[];
@@ -23,20 +23,29 @@ export type ActivityPage = {
 const MAX_LIMIT = 50;
 
 function cursorOf(item: ActivityItem): ActivityCursor {
-  const source = item.id.startsWith("onramp-") ? "onramp" : "p2p";
-  return { t: new Date(item.time).getTime(), s: source, i: Number(item.id.slice(source.length + 1)) };
+  const dash = item.id.indexOf("-");
+  const prefix = item.id.slice(0, dash);
+  const source = prefix === "onramp" ? "onramp" : prefix === "hold" ? "hold" : "p2p";
+  return { t: new Date(item.time).getTime(), s: source, i: Number(item.id.slice(dash + 1)) };
 }
 
 // SQL form of isOlderThan() in activity-cursor.ts. Keep the two in step.
 function p2pOlder(cursor: ActivityCursor): Prisma.p2pTransferWhereInput {
   const time = new Date(cursor.t);
-  if (cursor.s === "onramp") return { timestamp: { lt: time } };
+  if (cursor.s !== "p2p") return { timestamp: { lt: time } };
   return { OR: [{ timestamp: { lt: time } }, { timestamp: time, id: { lt: cursor.i } }] };
+}
+
+function holdOlder(cursor: ActivityCursor): Prisma.BalanceHoldWhereInput {
+  const time = new Date(cursor.t);
+  if (cursor.s === "p2p") return { OR: [{ createdAt: { lt: time } }, { createdAt: time }] };
+  if (cursor.s === "onramp") return { createdAt: { lt: time } };
+  return { OR: [{ createdAt: { lt: time } }, { createdAt: time, id: { lt: cursor.i } }] };
 }
 
 function onrampOlder(cursor: ActivityCursor): Prisma.OnRampTransactionWhereInput {
   const time = new Date(cursor.t);
-  if (cursor.s === "p2p") return { OR: [{ startTime: { lt: time } }, { startTime: time }] };
+  if (cursor.s !== "onramp") return { OR: [{ startTime: { lt: time } }, { startTime: time }] };
   return { OR: [{ startTime: { lt: time } }, { startTime: time, id: { lt: cursor.i } }] };
 }
 
@@ -64,6 +73,7 @@ function transferItem(
     direction: outgoing ? "debit" : "credit",
     status: "Success",
     time: transfer.timestamp.toISOString(),
+    href: `/transactions/p2p/${transfer.id}`,
   };
 }
 
@@ -108,6 +118,31 @@ export async function getActivityPage(input: {
     for (const transfer of received) items.push(transferItem(transfer, input.userId));
   }
 
+  if (kind === "all" || kind === "hold") {
+    const holds = await db.balanceHold.findMany({
+      where: {
+        userId: input.userId,
+        ...(cursor ? holdOlder(cursor) : {}),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take,
+    });
+    for (const hold of holds) {
+      const released = hold.status === "Released";
+      items.push({
+        id: `hold-${hold.id}`,
+        kind: "hold",
+        title: `Locked · ${hold.reason}`,
+        subtitle: released ? "Released back to available balance" : "Set aside. This cannot be sent.",
+        amount: hold.amount,
+        direction: "hold",
+        status: released ? "Released" : "Active",
+        time: hold.createdAt.toISOString(),
+        href: `/transactions/hold/${hold.id}`,
+      });
+    }
+  }
+
   if (kind === "all" || kind === "deposit") {
     const deposits = await db.onRampTransaction.findMany({
       where: {
@@ -127,6 +162,7 @@ export async function getActivityPage(input: {
         direction: "credit",
         status: deposit.status,
         time: deposit.startTime.toISOString(),
+        href: `/transactions/onramp/${deposit.id}`,
       });
     }
   }

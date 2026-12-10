@@ -60,7 +60,7 @@ function selectedPath(pathname: string, href: string) {
 export function SidebarNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Wallet" className="sticky top-16 hidden px-3 py-6 md:block">
+    <nav aria-label="Wallet" className="sticky top-16 hidden px-3 py-6 print:hidden md:block">
       <ul className="space-y-1">
         {links.map((link) => {
           const selected = selectedPath(pathname, link.href);
@@ -86,7 +86,7 @@ export function SidebarNav() {
 export function MobileNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Wallet" className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-200 bg-white/95 backdrop-blur md:hidden">
+    <nav aria-label="Wallet" className="fixed inset-x-0 bottom-0 z-40 border-t border-ink-200 bg-white/95 backdrop-blur print:hidden md:hidden">
       <ul className="flex">
         {links.map((link) => {
           const selected = selectedPath(pathname, link.href);

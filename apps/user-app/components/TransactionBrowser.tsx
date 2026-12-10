@@ -9,6 +9,7 @@ const filters = [
   { id: "sent", label: "Sent" },
   { id: "received", label: "Received" },
   { id: "deposit", label: "Added" },
+  { id: "hold", label: "Locked" },
 ] as const;
 
 type Filter = (typeof filters)[number]["id"];
